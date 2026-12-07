@@ -33,17 +33,8 @@ inputs:
   context:
     description: "Kubeconfig context. Empty selects the current context"
     default: ""
-  api-server:
-    description: "API server label used in messages only"
-    default: ""
-  access-hint:
-    description: "Override the hint when reading namespaces is forbidden"
-    default: ""
-  capacity-access-hint:
-    description: "Override the capacity comment when reading nodes or pods is forbidden"
-    default: ""
-  claims-access-hint:
-    description: "Override the capacity comment when reading PVCs is forbidden"
+  rbac-hint:
+    description: "Optional site-specific advice appended to the generic message when a live read is forbidden"
     default: ""
   sha:
     description: "Commit shown in the full comment"
@@ -109,10 +100,7 @@ runs:
         FLUX_SOURCE: ${{ inputs.source }}
         KUBE_VERSION: ${{ inputs.kube-version }}
         CLUSTER_DIFF_CONTEXT: ${{ inputs.context }}
-        CLUSTER_DIFF_API: ${{ inputs.api-server }}
-        CLUSTER_DIFF_ACCESS_HINT: ${{ inputs.access-hint }}
-        CLUSTER_DIFF_CAPACITY_HINT: ${{ inputs.capacity-access-hint }}
-        CLUSTER_DIFF_CLAIMS_HINT: ${{ inputs.claims-access-hint }}
+        CLUSTER_DIFF_RBAC_HINT: ${{ inputs.rbac-hint }}
         CLUSTER_DIFF_SHA: ${{ inputs.sha }}
         CLUSTER_DIFF_RUN_URL: ${{ inputs.run-url }}
         CLUSTER_DIFF_COMMENT: ${{ inputs.comment-path }}

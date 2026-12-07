@@ -7,6 +7,7 @@ from decimal import Decimal
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -520,7 +521,51 @@ Workloads the PR changes fit on the cluster as it stands now.
             self.assertIn("nope", posted)
             self.assertNotIn("Grant the CI identity read access", posted)
 
+    def test_rbac_hint_appends_only_to_forbidden_messages(self):
+        hint = "Flux must reconcile ClusterRoleBinding ci-cluster-diff."
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CLUSTER_DIFF_RBAC_HINT": hint}):
+            path = Path(tmp)
+            (path / "nodes.err").write_text(
+                "Error from server (Forbidden): nodes is forbidden\n"
+            )
+            message = cluster_diff.capacity_unavailable_message(
+                capacity_dir=tmp, capacity_changes=str(path / "capacity-changes.json"),
+            )
+            self.assertTrue(message.startswith(capacity.UNAVAILABLE))
+            self.assertTrue(message.endswith(hint))
+            self.assertEqual(message, f"{capacity.UNAVAILABLE} {hint}")
+            (path / "nodes.err").unlink()
+            (path / "nodes.json").write_text(json.dumps({"kind": "List", "items": [node("pi")]}))
+            (path / "pods.json").write_text(json.dumps({"kind": "List", "items": []}))
+            (path / "persistentvolumeclaims.err").write_text(
+                "Error from server (Forbidden): persistentvolumeclaims is forbidden\n"
+            )
+            message = cluster_diff.capacity_unavailable_message(
+                capacity_dir=tmp, capacity_changes=str(path / "capacity-changes.json"),
+            )
+            self.assertTrue(message.startswith(capacity.UNAVAILABLE_CLAIMS))
+            self.assertEqual(message, f"{capacity.UNAVAILABLE_CLAIMS} {hint}")
+            (path / "persistentvolumeclaims.err").write_text(
+                "net/http: request canceled (Client.Timeout exceeded)\n"
+            )
+            message = cluster_diff.capacity_unavailable_message(
+                capacity_dir=tmp, capacity_changes=str(path / "capacity-changes.json"),
+            )
+            self.assertRegex(message, r"[Tt]imed out|[Tt]imeout")
+            self.assertNotIn(hint, message)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "nodes.err").write_text(
+                "Error from server (Forbidden): nodes is forbidden\n"
+            )
+            message = cluster_diff.capacity_unavailable_message(
+                capacity_dir=tmp, capacity_changes=str(path / "capacity-changes.json"),
+            )
+            self.assertEqual(message, capacity.UNAVAILABLE)
+            self.assertNotIn("ClusterRoleBinding", message)
+
     def test_capacity_rbac_is_read_only(self):
+
         path = Path(__file__).parent / "testdata" / "capacity-role.yaml"
         role = yaml.safe_load(path.read_text())
         for group, resource_name in [

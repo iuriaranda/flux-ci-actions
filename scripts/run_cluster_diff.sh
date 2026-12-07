@@ -20,7 +20,9 @@ OUT="${CLUSTER_DIFF_OUT:-cluster-diff-out}"
 COMMENT="${CLUSTER_DIFF_COMMENT:-cluster-diff-comment.md}"
 SHA="${CLUSTER_DIFF_SHA:-${GITHUB_SHA:-unknown}}"
 RUN_URL="${CLUSTER_DIFF_RUN_URL:-}"
-API_SERVER="${CLUSTER_DIFF_API:-the configured endpoint}"
+API_SERVER=$(kubectl "${context[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)
+API_SERVER="${API_SERVER:-the configured endpoint}"
+export CLUSTER_DIFF_API="$API_SERVER"
 CONTEXT_LABEL=""
 if [[ -n "${CLUSTER_DIFF_CONTEXT:-}" ]]; then
   CONTEXT_LABEL="--context $CLUSTER_DIFF_CONTEXT "
@@ -202,9 +204,13 @@ if kubectl "${context[@]}" get namespace kube-system -o name > "$OUT/ns.txt" 2> 
   echo "API server accepted the CI identity"
 else
   if grep -qi 'forbidden' "$OUT/ns.err"; then
-    note_failure "Reached ${API_SERVER}, but getting namespaces was forbidden. ${CLUSTER_DIFF_ACCESS_HINT:-Grant the CI identity permission to read namespaces and perform server-side dry-run.}"
+    rbac_hint=""
+    if [[ -n "${CLUSTER_DIFF_RBAC_HINT:-}" ]]; then
+      rbac_hint=" ${CLUSTER_DIFF_RBAC_HINT}"
+    fi
+    note_failure "Reached ${API_SERVER}, but getting namespaces was forbidden. Grant the CI identity permission to read namespaces and perform server-side dry-run.${rbac_hint}"
   else
-    note_failure "Could not reach the Kubernetes API${CLUSTER_DIFF_API:+ at $CLUSTER_DIFF_API}."
+    note_failure "Could not reach the Kubernetes API at ${API_SERVER}."
   fi
   cat "$OUT/ns.err" >> "$OUT/failure.txt"
   exit 1

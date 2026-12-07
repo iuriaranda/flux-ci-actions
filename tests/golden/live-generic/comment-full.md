@@ -1,6 +1,6 @@
 ## Live cluster diff
 
-Merge commit `abc123` compared with the live cluster.
+Merge commit `abc123` compared with the live cluster at `the configured endpoint`.
 
 **1 created / 3 changed / 1 deleted, 1 workloads will roll**
 

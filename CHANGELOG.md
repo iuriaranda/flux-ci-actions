@@ -14,6 +14,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `assert-write-denied` action: probe that an admission policy denies a real write.
 - CI with unit, golden, fixture and kind integration tests.
 
+### Changed
+
+- Read the API server address from the kubeconfig.
+- Replace the three access-hint inputs with one optional `rbac-hint`.
+
 ### Fixed
 
 - Verify yq downloads and centralize pinned tool checksums.

@@ -17,12 +17,11 @@ import live_comment
 TESTS = Path(__file__).resolve().parent
 GOLDEN = TESTS / "golden"
 HOMELAB_API = "https://homelab.example.ts.net"
-HOMELAB_CAPACITY = (
-    "Capacity and fit could not be computed because the CI identity could not "
-    "list nodes and pods (Forbidden). Apply the ci-cluster-diff ClusterRole for "
-    "group tag:ci-homelab, with get/list on nodes, pods, persistentvolumes and "
-    "csistoragecapacities. This pull request adds that RBAC, so this check "
-    "fails until the change is merged and Flux has applied it."
+HOMELAB_RBAC_HINT = (
+    "Flux must reconcile ClusterRoleBinding ci-cluster-diff for group "
+    "tag:ci-homelab. If a tailscale.com/cap/kubernetes grant sets impersonated "
+    "groups for this tag, those groups replace the tag and must include "
+    "tag:ci-homelab."
 )
 FLATE_ENV = {
     "PR_BASE_SHA": "631a3fff0918365b1686e7d04ec038780fa2ca27",
@@ -58,7 +57,7 @@ def render_live(output, *, homelab):
     ]
     settings = {
         "CLUSTER_DIFF_API": HOMELAB_API if homelab else "",
-        "CLUSTER_DIFF_CAPACITY_HINT": HOMELAB_CAPACITY if homelab else "",
+        "CLUSTER_DIFF_RBAC_HINT": HOMELAB_RBAC_HINT if homelab else "",
     }
     with patch.dict(os.environ, settings), redirect_stderr(io.StringIO()):
         return cluster_diff.main(args)

@@ -24,7 +24,10 @@ On events other than `pull_request`, supply `base-sha` and `head-sha`.
 
 The caller establishes live cluster connectivity and authentication before
 invoking either live action. They use `KUBECONFIG` or `~/.kube/config` and
-honor the optional `context` input. The `api-server` input is display text.
+honor the optional `context` input. Error and comment messages read the
+API server URL from that kubeconfig, or say "the configured endpoint" if
+it is missing.
+
 Use a dedicated CI identity with read access to rendered objects, Flux
 inventory and capacity inputs. Kubernetes authorizes server-side dry-run
 as a write, so grant the necessary create, update and patch verbs and use
@@ -117,8 +120,6 @@ jobs:
       - uses: iuriaranda/flux-ci-actions/assert-write-denied@<sha> # v0.1.0
       - uses: iuriaranda/flux-ci-actions/cluster-diff@<sha> # v0.1.0
         id: diff
-        with:
-          api-server: ${{ vars.KUBERNETES_API_PROXY }}
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         if: always() && steps.diff.outputs.comment-path != ''
         with:
@@ -268,10 +269,7 @@ Diff rendered manifests and estimate capacity against a live Kubernetes cluster.
 | `flate-version` | `0.8.2` | Flate CLI release |
 | `flux-version` | `2.10.1` | Flux CLI release |
 | `context` | Empty | Kubeconfig context. Empty selects the current context |
-| `api-server` | Empty | API server label used in messages only |
-| `access-hint` | Empty | Override the hint when reading namespaces is forbidden |
-| `capacity-access-hint` | Empty | Override the capacity comment when reading nodes or pods is forbidden |
-| `claims-access-hint` | Empty | Override the capacity comment when reading PVCs is forbidden |
+| `rbac-hint` | Empty | Optional site-specific advice appended when a live read is forbidden |
 | `sha` | `${{ github.sha }}` | Commit shown in the full comment |
 | `run-url` | Current workflow run URL | Workflow run URL |
 | `comment-path` | `cluster-diff-comment.md` | Markdown comment path, relative to the caller workspace unless absolute |

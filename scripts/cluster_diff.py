@@ -1202,6 +1202,19 @@ def _join_labels(names: list[str]) -> str:
     return ", ".join(labels[:-1]) + ", and " + labels[-1]
 
 
+def with_rbac_hint(message: str) -> str:
+    """Append the optional site-specific RBAC hint after a generic Forbidden message."""
+    hint = os.environ.get("CLUSTER_DIFF_RBAC_HINT", "").strip()
+    if not hint:
+        return message
+    return f"{message} {hint}"
+
+
+def api_server_label() -> str:
+    """API server URL from the kubeconfig, already exported by the runner script."""
+    return os.environ.get("CLUSTER_DIFF_API", "").strip() or "the configured endpoint"
+
+
 def capacity_unavailable_message(
     *,
     capacity_dir: str | None = None,
@@ -1228,8 +1241,8 @@ def capacity_unavailable_message(
         forbidden = [name for name in _REQUIRED_CAPACITY if name not in snapshot_keys]
     if forbidden:
         if "nodes" in forbidden or "pods" in forbidden:
-            return os.environ.get("CLUSTER_DIFF_CAPACITY_HINT") or capacity.UNAVAILABLE
-        return os.environ.get("CLUSTER_DIFF_CLAIMS_HINT") or capacity.UNAVAILABLE_CLAIMS
+            return with_rbac_hint(capacity.UNAVAILABLE)
+        return with_rbac_hint(capacity.UNAVAILABLE_CLAIMS)
 
     timeouts = [
         name
@@ -1318,7 +1331,7 @@ def _cmd_comment(args: argparse.Namespace) -> int:
         projection=projection,
         capacity_unavailable=capacity_unavailable,
         diff_produced=bool(args.changes and Path(args.changes).is_file()),
-        api_server=os.environ.get("CLUSTER_DIFF_API", ""),
+        api_server=api_server_label(),
     )
     if _ENC.search(posted) or "BEGIN AGE ENCRYPTED FILE" in posted:
         print("comment still contains encrypted secret material", file=sys.stderr)
