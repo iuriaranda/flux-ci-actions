@@ -23,22 +23,10 @@ case "$tool" in
   kubeconform)
     url="https://github.com/yannh/kubeconform/releases/download/v$version"
     asset="kubeconform-linux-$arch.tar.gz"
-    if [[ "$version" == 0.8.0 ]]; then
-      case "$arch" in
-        amd64) sha256=9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883 ;;
-        arm64) sha256=1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87 ;;
-      esac
-      printf '%s  %s\n' "$sha256" "$asset" > "$temp/check"
-    else
-      curl -fsSL --retry 3 "$url/CHECKSUMS" -o "$temp/checksums"
-      awk -v asset="$asset" '$2 == asset || $2 == "*" asset {print}' "$temp/checksums" > "$temp/check"
-    fi
     ;;
   flate)
     url="https://github.com/home-operations/flate/releases/download/v$version"
     asset="flate_${version}_linux_${arch}.tar.gz"
-    curl -fsSL --retry 3 "$url/$asset.sha256" -o "$temp/checksums"
-    awk -v asset="$asset" 'NF {print $1 "  " asset}' "$temp/checksums" > "$temp/check"
     ;;
   yq)
     url="https://github.com/mikefarah/yq/releases/download/v$version"
@@ -47,11 +35,46 @@ case "$tool" in
   *) echo "Unknown tool: $tool" >&2; exit 1 ;;
 esac
 
+script_dir=$(dirname -- "${BASH_SOURCE[0]}")
+sha256=$(awk -v tool="$tool" -v version="$version" -v arch="$arch" '
+  $1 == tool && $2 == version && $3 == arch {
+    if (++matches > 1 || NF != 4) exit 1
+    print $4
+  }
+' "$script_dir/checksums.txt")
+
+if [[ -z "$sha256" ]]; then
+  case "$tool" in
+    kubeconform)
+      curl -fsSL --retry 3 "$url/CHECKSUMS" -o "$temp/checksums"
+      sha256=$(awk -v asset="$asset" '$2 == asset || $2 == "*" asset {print $1}' "$temp/checksums")
+      ;;
+    flate)
+      curl -fsSL --retry 3 "$url/$asset.sha256" -o "$temp/checksums"
+      sha256=$(awk 'NF {print $1}' "$temp/checksums")
+      ;;
+    yq)
+      curl -fsSL --retry 3 "$url/checksums_hashes_order" -o "$temp/hashes_order"
+      curl -fsSL --retry 3 "$url/checksums" -o "$temp/checksums"
+      column=$(awk '$1 == "SHA-256" {print NR + 1}' "$temp/hashes_order")
+      if [[ "$column" =~ ^[0-9]+$ ]]; then
+        sha256=$(awk -v asset="$asset" -v column="$column" '$1 == asset {print $column}' "$temp/checksums")
+      fi
+      ;;
+  esac
+fi
+
+if [[ ! "$sha256" =~ ^[[:xdigit:]]{64}$ ]]; then
+  echo "No valid SHA-256 checksum for $tool $version ($arch)." >&2
+  exit 1
+fi
+
+printf '%s  %s\n' "$sha256" "$asset" > "$temp/check"
 curl -fsSL --retry 3 "$url/$asset" -o "$temp/$asset"
+(cd "$temp" && sha256sum --check --strict check)
 if [[ "$tool" == yq ]]; then
   install -m 0755 "$temp/$asset" "$dest/yq"
 else
-  (cd "$temp" && sha256sum --check --strict check)
   tar -xzf "$temp/$asset" -C "$dest" "$tool"
 fi
 printf '%s\n' "$dest" >> "$GITHUB_PATH"

@@ -34,6 +34,7 @@ set -e
 
 if [[ "$code" -eq 0 ]]; then
   echo "::error::Live server-side apply was accepted. ValidatingAdmissionPolicy $POLICY did not deny $SUBJECT."
+  echo "Server-side apply leaves a managedFields entry for $FIELD_MANAGER on ConfigMap $NAMESPACE/$CONFIGMAP even after the annotation is removed. To clear it, edit metadata.managedFields and remove the entry for $FIELD_MANAGER." >&2
   kubectl "${context[@]}" annotate configmap "$CONFIGMAP" -n "$NAMESPACE" "$ANNOTATION-" || true
   printf '%s\n' "$output"
   exit 1

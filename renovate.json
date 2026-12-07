@@ -1,11 +1,88 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommits"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits"
+  ],
   "packageRules": [
     {
-      "matchManagers": ["github-actions", "kubernetes"],
+      "matchManagers": [
+        "github-actions",
+        "kubernetes",
+        "custom.regex"
+      ],
       "semanticCommitType": "chore",
       "semanticCommitScope": "deps"
+    },
+    {
+      "description": "Update scripts/checksums.txt manually when bumping installer versions that have pinned hashes.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "yannh/kubeconform",
+        "home-operations/flate",
+        "mikefarah/yq"
+      ],
+      "prBodyNotes": [
+        "Update `scripts/checksums.txt` with the new release hashes in this PR. Versions without an entry fall back to the release's published checksums."
+      ]
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "yannh/kubeconform",
+        "home-operations/flate",
+        "fluxcd/flux2"
+      ],
+      "extractVersion": "^v(?<version>\\d.*)$"
+    },
+    {
+      "description": "Use the same published releases for the action pins and CLI defaults.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "home-operations/flate",
+        "fluxcd/flux2"
+      ],
+      "overrideDatasource": "github-releases"
+    },
+    {
+      "matchManagers": [
+        "github-actions",
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "home-operations/flate"
+      ],
+      "groupName": "flate action and CLI",
+      "separateMajorMinor": false
+    },
+    {
+      "matchManagers": [
+        "github-actions",
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "fluxcd/flux2"
+      ],
+      "groupName": "flux action and CLI",
+      "separateMajorMinor": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)action\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>[\\w.-]+/[\\w.-]+)\\r?\\n[ \\t]+default: \"(?<currentValue>[^\"\\r\\n]+)\""
+      ]
     }
   ]
 }

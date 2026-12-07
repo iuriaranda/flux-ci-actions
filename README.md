@@ -311,3 +311,15 @@ original `.github/scripts/flate_comment.py` from the PR 186 artifact and
 compared with both archived Markdown files. That flate fixture also
 represents the generic defaults. The live generic outputs show the default
 API and capacity wording.
+
+## Bumping tool versions
+
+Renovate updates the action input defaults and groups Flate and Flux version
+bumps with their corresponding action SHA updates. When bumping an installer
+version that uses pinned checksums, update both Linux architecture hashes in
+`scripts/checksums.txt` in the same PR. Renovate cannot compute the hashes.
+
+The installer uses the release's published checksums when there is no matching
+tool, version, and architecture entry. The CI integration job catches a pinned
+checksum mismatch when it installs a version with a matching entry. A missing
+entry uses the published checksum and does not itself fail CI.

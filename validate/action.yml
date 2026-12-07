@@ -17,12 +17,15 @@ inputs:
     default: "-ignore-missing-schemas -summary -verbose"
   kubeconform-version:
     description: "Kubeconform CLI release"
+    # renovate: datasource=github-releases depName=yannh/kubeconform
     default: "0.8.0"
   flux-version:
     description: "Flux CLI release"
+    # renovate: datasource=github-releases depName=fluxcd/flux2
     default: "2.10.1"
   yq-version:
     description: "Mike Farah yq CLI release"
+    # renovate: datasource=github-releases depName=mikefarah/yq
     default: "v4.44.3"
   run-kubeconform:
     description: "Run schema validation"
