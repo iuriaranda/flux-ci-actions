@@ -54,9 +54,9 @@ jobs:
           git add kubernetes
           git commit -m 'test: scale fixture deployment'
           printf 'head=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # Keep the GitRepository identity visible to flate while fetching from disk.
-          origin=$(git remote get-url origin)
-          git config "url.$GITHUB_WORKSPACE.insteadOf" "$origin"
+          # The base commit is local only, so flate-diff skips fetching it.
+          # origin stays the GitHub URL, which flate matches to the fixture's
+          # GitRepository and therefore reads from the working tree.
       - name: Validate fixture manifests
         uses: ./validate
       - name: Smoke render fixture
@@ -74,8 +74,6 @@ jobs:
           COMMENT_PATH: ${{ steps.diff.outputs.comment-path }}
           FULL_COMMENT_PATH: ${{ steps.diff.outputs.full-comment-path }}
         run: |
-          cat "$COMMENT_PATH"
-          cat "$(dirname "$COMMENT_PATH")/flate-diff.err"
           grep -F '1 changed' "$COMMENT_PATH"
           grep -F 'spec.replicas' "$FULL_COMMENT_PATH"
 
