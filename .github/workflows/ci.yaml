@@ -74,6 +74,8 @@ jobs:
           COMMENT_PATH: ${{ steps.diff.outputs.comment-path }}
           FULL_COMMENT_PATH: ${{ steps.diff.outputs.full-comment-path }}
         run: |
+          cat "$COMMENT_PATH"
+          cat "$(dirname "$COMMENT_PATH")/flate-diff.err"
           grep -F '1 changed' "$COMMENT_PATH"
           grep -F 'spec.replicas' "$FULL_COMMENT_PATH"
 
