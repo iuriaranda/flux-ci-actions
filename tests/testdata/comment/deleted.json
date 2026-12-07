@@ -1,0 +1,9 @@
+[
+  {
+    "kind": "Service",
+    "namespace": "apps",
+    "name": "old",
+    "group": "",
+    "kustomization": "flux-system/components"
+  }
+]

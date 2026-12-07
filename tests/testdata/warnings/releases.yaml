@@ -1,0 +1,17 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: via
+  namespace: apps
+  labels:
+    kustomize.toolkit.fluxcd.io/name: paused
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: paused
+  namespace: apps
+spec:
+  suspend: true

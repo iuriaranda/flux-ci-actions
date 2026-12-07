@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Python unit and golden tests
+        env:
+          PYTHONPATH: scripts
+        run: |
+          python3 -m venv "$RUNNER_TEMP/test-python"
+          "$RUNNER_TEMP/test-python/bin/pip" install PyYAML==6.0.2
+          "$RUNNER_TEMP/test-python/bin/python" -m unittest discover -s tests -v
+      - name: Check shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Check workflows and local action references
+        env:
+          GOBIN: ${{ runner.temp }}/ci-bin
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$GOBIN/actionlint"
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create a local fixture base and head
+        id: fixture
+        run: |
+          set -euo pipefail
+          git config user.name "Flux CI"
+          git config user.email "flux-ci@example.invalid"
+          cp -r tests/fixtures/flux-repo/kubernetes .
+          git add kubernetes
+          git commit -m 'test: add base fixture'
+          printf 'base=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sed -i 's/replicas: 1/replicas: 2/' kubernetes/components/deployment.yaml
+          git add kubernetes
+          git commit -m 'test: scale fixture deployment'
+          printf 'head=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Keep the GitRepository identity visible to flate while fetching from disk.
+          origin=$(git remote get-url origin)
+          git config "url.$GITHUB_WORKSPACE.insteadOf" "$origin"
+      - name: Validate fixture manifests
+        uses: ./validate
+      - name: Smoke render fixture
+        uses: ./smoke-render
+        with:
+          root: tests/fixtures/flux-repo
+      - name: Render fixture diff
+        id: diff
+        uses: ./flate-diff
+        with:
+          base-sha: ${{ steps.fixture.outputs.base }}
+          head-sha: ${{ steps.fixture.outputs.head }}
+      - name: Check fixture diff
+        env:
+          COMMENT_PATH: ${{ steps.diff.outputs.comment-path }}
+          FULL_COMMENT_PATH: ${{ steps.diff.outputs.full-comment-path }}
+        run: |
+          grep -F '1 changed' "$COMMENT_PATH"
+          grep -F 'spec.replicas' "$FULL_COMMENT_PATH"
+
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+        with:
+          cluster_name: flux-ci
+      - uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
+        with:
+          version: "2.10.1"
+      - name: Install Flux and seed the base fixture
+        working-directory: tests/fixtures/flux-repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          flux --context kind-flux-ci install
+          kube=(kubectl --context kind-flux-ci)
+          # Hold reconciliation so the live cluster retains the applied base revision.
+          "${kube[@]}" -n flux-system scale deployment --all --replicas=0
+          "${kube[@]}" apply --server-side --field-manager=kustomize-controller \
+            -f kubernetes/components/namespace.yaml
+          flux --context kind-flux-ci build kustomization flux-system \
+            --path kubernetes/flux --kustomization-file kubernetes/flux/flux-system/gotk-sync.yaml --dry-run \
+            | "${kube[@]}" apply --server-side --field-manager=kustomize-controller -f -
+          flux --context kind-flux-ci build kustomization components \
+            --path kubernetes/components --kustomization-file kubernetes/flux/components.yaml --dry-run \
+            | "${kube[@]}" apply --server-side --field-manager=kustomize-controller -f -
+          "${kube[@]}" -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io components \
+            --subresource=status --type=merge --patch '{
+              "status": {"inventory": {"entries": [
+                {"id":"_demo__Namespace","v":"v1"},
+                {"id":"demo_demo_apps_Deployment","v":"v1"},
+                {"id":"demo_podinfo_helm.toolkit.fluxcd.io_HelmRelease","v":"v2"}
+              ]}}
+            }'
+          "${kube[@]}" -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io flux-system \
+            --subresource=status --type=merge --patch '{
+              "status": {"inventory": {"entries": [
+                {"id":"flux-system_components_kustomize.toolkit.fluxcd.io_Kustomization","v":"v1"},
+                {"id":"flux-system_flux-system_source.toolkit.fluxcd.io_GitRepository","v":"v1"},
+                {"id":"flux-system_podinfo_source.toolkit.fluxcd.io_HelmRepository","v":"v1"}
+              ]}}
+            }'
+          "${kube[@]}" -n flux-system wait --for=create configmap/kube-root-ca.crt --timeout=60s
+      - name: Probe with writes allowed
+        id: allowed
+        uses: ./assert-write-denied
+        continue-on-error: true
+        with:
+          context: kind-flux-ci
+      - name: Check that the probe failed without the policy
+        if: steps.allowed.outcome != 'failure'
+        run: exit 1
+      - name: Deny persistent writes by the kind admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          kube=(kubectl --context kind-flux-ci)
+          kind_admin=$("${kube[@]}" auth whoami -o json | jq -e '.status.userInfo.username | strings')
+          "${kube[@]}" apply -f - <<EOF_POLICY
+          apiVersion: admissionregistration.k8s.io/v1
+          kind: ValidatingAdmissionPolicy
+          metadata:
+            name: ci-cluster-diff-dry-run-only
+          spec:
+            failurePolicy: Fail
+            matchConstraints:
+              resourceRules:
+                - apiGroups: ["*"]
+                  apiVersions: ["*"]
+                  operations: ["CREATE", "UPDATE", "DELETE"]
+                  resources: ["*"]
+                  scope: "*"
+                - apiGroups: ["*"]
+                  apiVersions: ["*"]
+                  operations: ["CREATE", "UPDATE", "DELETE", "CONNECT"]
+                  resources: ["*/*"]
+                  scope: "*"
+            matchConditions:
+              - name: kind-admin
+                expression: 'request.userInfo.username == $kind_admin'
+            validations:
+              - expression: "request.dryRun == true"
+                message: "ci-cluster-diff: dry-run only"
+                reason: Forbidden
+          ---
+          apiVersion: admissionregistration.k8s.io/v1
+          kind: ValidatingAdmissionPolicyBinding
+          metadata:
+            name: ci-cluster-diff-dry-run-only
+          spec:
+            policyName: ci-cluster-diff-dry-run-only
+            validationActions: ["Deny"]
+          EOF_POLICY
+      - name: Scale the fixture deployment in the working tree
+        run: |
+          sed -i 's/replicas: 1/replicas: 2/' tests/fixtures/flux-repo/kubernetes/components/deployment.yaml
+      - name: Diff the changed fixture against the live base
+        id: live-diff
+        uses: ./cluster-diff
+        with:
+          context: kind-flux-ci
+          root: tests/fixtures/flux-repo
+      - name: Check the summary table starts the comment and includes the changed deployment
+        env:
+          COMMENT_PATH: ${{ steps.live-diff.outputs.comment-path }}
+          FULL_COMMENT_PATH: ${{ steps.live-diff.outputs.full-comment-path }}
+        shell: bash
+        run: |
+          test "$(head -n 1 "$COMMENT_PATH")" = '| Action | Kind | Namespace/Name | Owner |'
+          grep -F '| 🟡 | Deployment | demo/demo | Kustomization/flux-system/components |' "$COMMENT_PATH"
+          grep -F 'spec.replicas' "$FULL_COMMENT_PATH"
+      - name: Probe with writes denied
+        uses: ./assert-write-denied
+        with:
+          context: kind-flux-ci

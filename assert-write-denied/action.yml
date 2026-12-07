@@ -1,0 +1,43 @@
+name: assert-write-denied
+description: Require a real write probe to be denied by admission
+inputs:
+  context:
+    description: "Kubeconfig context. Empty selects the current context"
+    default: ""
+  namespace:
+    description: "Namespace containing the probe ConfigMap"
+    default: "flux-system"
+  configmap:
+    description: "Existing ConfigMap used for the probe"
+    default: "kube-root-ca.crt"
+  denial-marker:
+    description: "Literal marker expected in the denial response"
+    default: "ci-cluster-diff: dry-run only"
+  field-manager:
+    description: "Field manager used for the write probe"
+    default: "ci-cluster-diff-guard"
+  annotation:
+    description: "Annotation tested by real server-side apply"
+    default: "ci.example.com/admission-guard"
+  policy-name:
+    description: "Admission policy name shown on unexpected success"
+    default: "ci-cluster-diff-dry-run-only"
+  rbac-subject:
+    description: "Identity label shown on unexpected success"
+    default: "the CI identity"
+runs:
+  using: composite
+  steps:
+    - name: Prove a live write is denied
+      shell: bash
+      env:
+        CLUSTER_DIFF_CONTEXT: ${{ inputs.context }}
+        ADMISSION_GUARD_NAMESPACE: ${{ inputs.namespace }}
+        ADMISSION_GUARD_CONFIGMAP: ${{ inputs.configmap }}
+        ADMISSION_GUARD_MARKER: ${{ inputs.denial-marker }}
+        ADMISSION_GUARD_FIELD_MANAGER: ${{ inputs.field-manager }}
+        ADMISSION_GUARD_ANNOTATION: ${{ inputs.annotation }}
+        ADMISSION_GUARD_POLICY: ${{ inputs.policy-name }}
+        ADMISSION_GUARD_SUBJECT: ${{ inputs.rbac-subject }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/assert_live_write_denied.sh"

@@ -1,0 +1,87 @@
+name: flate-diff
+description: Test and diff rendered manifests against a git base
+inputs:
+  path:
+    description: "Path to render"
+    default: "./kubernetes"
+  kube-version:
+    description: "Kubernetes version passed to Helm rendering"
+    default: "1.34.8"
+  flate-version:
+    description: "Flate CLI release"
+    default: "0.8.2"
+  base-sha:
+    description: "Base commit to fetch and render"
+    default: "${{ github.event.pull_request.base.sha }}"
+  head-sha:
+    description: "PR head commit shown in the comment"
+    default: "${{ github.event.pull_request.head.sha }}"
+  run-url:
+    description: "Workflow run URL"
+    default: "${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}"
+  output-dir:
+    description: "Directory for logs, JSON and comments"
+    default: ""
+  allow-missing-kinds:
+    description: "Comma-separated kinds allowed as missing inputs"
+    default: "Secret"
+  skip-kinds:
+    description: "Comma-separated kinds omitted from the diff"
+    default: "Secret,CustomResourceDefinition"
+  strip-attrs:
+    description: "One attribute to strip per line"
+    default: |-
+      helm.sh/chart
+      checksum/
+      checksum.config./
+      app.kubernetes.io/version
+      chart
+  comment-title:
+    description: "Markdown heading for the comment"
+    default: "## Flate rendered diff"
+outputs:
+  comment-path:
+    description: "Path to the sticky comment"
+    value: ${{ steps.diff.outputs.comment-path }}
+  full-comment-path:
+    description: "Path to the full Markdown diff"
+    value: ${{ steps.diff.outputs.full-comment-path }}
+  test-status:
+    description: "Exit status from flate test"
+    value: ${{ steps.diff.outputs.test-status }}
+  diff-status:
+    description: "Exit status from flate diff, or 0 when skipped"
+    value: ${{ steps.diff.outputs.diff-status }}
+runs:
+  using: composite
+  steps:
+    - name: Fetch base revision
+      shell: bash
+      env:
+        PR_BASE_SHA: ${{ inputs.base-sha }}
+      run: |
+        set -euo pipefail
+        git fetch --no-tags origin "$PR_BASE_SHA"
+        git rev-parse --verify "$PR_BASE_SHA^{commit}"
+    - name: Install flate
+      uses: home-operations/flate/action@618e44b5785f81a16f64217f0323f0934d638580 # v0.8.2
+      with:
+        version: ${{ inputs.flate-version }}
+        cache: false
+        base: ${{ inputs.base-sha }}
+    - name: Render, diff, and write the comment
+      shell: bash
+      id: diff
+      env:
+        FLATE_PATH: ${{ inputs.path }}
+        KUBE_VERSION: ${{ inputs.kube-version }}
+        PR_BASE_SHA: ${{ inputs.base-sha }}
+        PR_HEAD_SHA: ${{ inputs.head-sha }}
+        RUN_URL: ${{ inputs.run-url }}
+        OUT_DIR: ${{ inputs.output-dir }}
+        ALLOW_MISSING_KINDS: ${{ inputs.allow-missing-kinds }}
+        SKIP_KINDS: ${{ inputs.skip-kinds }}
+        STRIP_ATTRS: ${{ inputs.strip-attrs }}
+        COMMENT_TITLE: ${{ inputs.comment-title }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/flate_diff.sh"

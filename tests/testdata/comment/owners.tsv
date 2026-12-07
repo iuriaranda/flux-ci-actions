@@ -1,0 +1,2 @@
+Deployment	jellyfin	jellyfin	HelmRelease/jellyfin/jellyfin
+ConfigMap	apps	notes	Kustomization/flux-system/components

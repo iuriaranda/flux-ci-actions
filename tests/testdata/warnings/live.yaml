@@ -1,0 +1,81 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: direct
+  namespace: apps
+  labels:
+    kustomize.toolkit.fluxcd.io/name: paused
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: direct
+  template:
+    metadata:
+      labels:
+        app: direct
+    spec:
+      containers:
+      - name: direct
+        image: api:1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: via-release
+  namespace: apps
+  annotations:
+    kustomize.toolkit.fluxcd.io/reconcile: disabled
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: via-release
+  template:
+    metadata:
+      labels:
+        app: via-release
+    spec:
+      containers:
+      - name: via-release
+        image: api:1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paused-release
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: paused-release
+  template:
+    metadata:
+      labels:
+        app: paused-release
+    spec:
+      containers:
+      - name: paused-release
+        image: api:1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: disabled-label
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: disabled-label
+  template:
+    metadata:
+      labels:
+        app: disabled-label
+    spec:
+      containers:
+      - name: disabled-label
+        image: api:1

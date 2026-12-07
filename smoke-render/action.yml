@@ -1,0 +1,63 @@
+name: smoke-render
+description: Render HelmReleases and recursive Flux builds offline
+inputs:
+  root:
+    description: "GitOps checkout root, relative to the caller workspace"
+    default: "."
+  flux-path:
+    description: "Root Kustomization build path relative to root"
+    default: "kubernetes/flux"
+  kustomization-file:
+    description: "Root Kustomization manifest relative to root"
+    default: "kubernetes/flux/flux-system/gotk-sync.yaml"
+  kustomization-name:
+    description: "Root Flux Kustomization name"
+    default: "flux-system"
+  kustomization-namespace:
+    description: "Root Flux Kustomization namespace"
+    default: "flux-system"
+  source:
+    description: "Local Flux source in Kind/namespace/name form"
+    default: "GitRepository/flux-system/flux-system"
+  kube-version:
+    description: "Kubernetes version passed to Helm rendering"
+    default: "1.34.8"
+  flate-version:
+    description: "Flate CLI release"
+    default: "0.8.2"
+  flux-version:
+    description: "Flux CLI release"
+    default: "2.10.1"
+  require-deployments:
+    description: "Require at least one Deployment in Helm output"
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Install PyYAML
+      shell: bash
+      run: |
+        bash "${{ github.action_path }}/../scripts/setup_python.sh"
+    - name: Install flate
+      shell: bash
+      env:
+        TOOL_VERSION: ${{ inputs.flate-version }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/install_tool.sh" flate "$TOOL_VERSION"
+    - name: Install Flux CLI
+      uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
+      with:
+        version: ${{ inputs.flux-version }}
+    - name: Render HelmReleases and Flux Kustomizations
+      shell: bash
+      env:
+        FLUX_ROOT: ${{ inputs.root }}
+        FLUX_PATH: ${{ inputs.flux-path }}
+        FLUX_FILE: ${{ inputs.kustomization-file }}
+        FLUX_NAME: ${{ inputs.kustomization-name }}
+        FLUX_NAMESPACE: ${{ inputs.kustomization-namespace }}
+        FLUX_SOURCE: ${{ inputs.source }}
+        KUBE_VERSION: ${{ inputs.kube-version }}
+        REQUIRE_DEPLOYMENTS: ${{ inputs.require-deployments }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/smoke_render.sh"

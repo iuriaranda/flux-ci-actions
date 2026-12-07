@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin
+  namespace: jellyfin
+  annotations:
+    checksum/config: newsum
+spec:
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        checksum/config: newsum
+      labels:
+        app: jellyfin
+    spec:
+      containers:
+        - name: jellyfin
+          image: jellyfin:1.1.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: apps
+  labels:
+    kustomize.toolkit.fluxcd.io/name: components
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: api:1.0.0
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes
+  namespace: apps
+data:
+  message: new
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo

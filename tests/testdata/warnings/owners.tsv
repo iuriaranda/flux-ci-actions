@@ -1,0 +1,2 @@
+Deployment	apps	via-release	HelmRelease/apps/via
+Deployment	apps	paused-release	HelmRelease/apps/paused

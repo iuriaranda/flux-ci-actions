@@ -1,0 +1,121 @@
+name: cluster-diff
+description: Diff rendered manifests and estimate capacity against a live Kubernetes cluster
+inputs:
+  root:
+    description: "GitOps checkout root, relative to the caller workspace"
+    default: "."
+  flux-path:
+    description: "Root Kustomization build path relative to root"
+    default: "kubernetes/flux"
+  kustomization-file:
+    description: "Root Kustomization manifest relative to root"
+    default: "kubernetes/flux/flux-system/gotk-sync.yaml"
+  kustomization-name:
+    description: "Root Flux Kustomization name"
+    default: "flux-system"
+  kustomization-namespace:
+    description: "Root Flux Kustomization namespace"
+    default: "flux-system"
+  source:
+    description: "Local Flux source in Kind/namespace/name form"
+    default: "GitRepository/flux-system/flux-system"
+  kube-version:
+    description: "Kubernetes version passed to Helm rendering"
+    default: "1.34.8"
+  flate-version:
+    description: "Flate CLI release"
+    default: "0.8.2"
+  flux-version:
+    description: "Flux CLI release"
+    default: "2.10.1"
+  context:
+    description: "Kubeconfig context. Empty selects the current context"
+    default: ""
+  api-server:
+    description: "API server label used in messages only"
+    default: ""
+  access-hint:
+    description: "Override the hint when reading namespaces is forbidden"
+    default: ""
+  capacity-access-hint:
+    description: "Override the capacity comment when reading nodes or pods is forbidden"
+    default: ""
+  claims-access-hint:
+    description: "Override the capacity comment when reading PVCs is forbidden"
+    default: ""
+  sha:
+    description: "Commit shown in the full comment"
+    default: "${{ github.sha }}"
+  run-url:
+    description: "Workflow run URL"
+    default: "${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}"
+  comment-path:
+    description: "Markdown comment path, relative to the caller workspace unless absolute"
+    default: "cluster-diff-comment.md"
+  output-dir:
+    description: "Artifact directory, relative to the caller workspace unless absolute"
+    default: "cluster-diff-out"
+  fail-on-no-fit:
+    description: "Fail if the capacity projection finds workloads cannot fit"
+    default: "false"
+  debug-keys:
+    description: "Comma-separated Kind/namespace/name keys for debug output"
+    default: ""
+outputs:
+  comment-path:
+    description: "Absolute path to the sticky comment"
+    value: ${{ steps.paths.outputs.comment-path }}
+  full-comment-path:
+    description: "Absolute path to the full Markdown diff"
+    value: ${{ steps.paths.outputs.full-comment-path }}
+  output-dir:
+    description: "Absolute path to the artifact directory"
+    value: ${{ steps.paths.outputs.output-dir }}
+runs:
+  using: composite
+  steps:
+    - name: Prepare comment paths
+      shell: bash
+      id: paths
+      env:
+        CLUSTER_DIFF_COMMENT: ${{ inputs.comment-path }}
+        CLUSTER_DIFF_OUT: ${{ inputs.output-dir }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/prepare_live_comment.sh"
+    - name: Install PyYAML
+      shell: bash
+      run: |
+        bash "${{ github.action_path }}/../scripts/setup_python.sh"
+    - name: Install flate
+      shell: bash
+      env:
+        TOOL_VERSION: ${{ inputs.flate-version }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/install_tool.sh" flate "$TOOL_VERSION"
+    - name: Install Flux CLI
+      uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
+      with:
+        version: ${{ inputs.flux-version }}
+    - name: Diff against the live cluster
+      shell: bash
+      env:
+        FLUX_ROOT: ${{ inputs.root }}
+        FLUX_PATH: ${{ inputs.flux-path }}
+        FLUX_FILE: ${{ inputs.kustomization-file }}
+        FLUX_NAME: ${{ inputs.kustomization-name }}
+        FLUX_NAMESPACE: ${{ inputs.kustomization-namespace }}
+        FLUX_SOURCE: ${{ inputs.source }}
+        KUBE_VERSION: ${{ inputs.kube-version }}
+        CLUSTER_DIFF_CONTEXT: ${{ inputs.context }}
+        CLUSTER_DIFF_API: ${{ inputs.api-server }}
+        CLUSTER_DIFF_ACCESS_HINT: ${{ inputs.access-hint }}
+        CLUSTER_DIFF_CAPACITY_HINT: ${{ inputs.capacity-access-hint }}
+        CLUSTER_DIFF_CLAIMS_HINT: ${{ inputs.claims-access-hint }}
+        CLUSTER_DIFF_SHA: ${{ inputs.sha }}
+        CLUSTER_DIFF_RUN_URL: ${{ inputs.run-url }}
+        CLUSTER_DIFF_COMMENT: ${{ inputs.comment-path }}
+        CLUSTER_DIFF_OUT: ${{ inputs.output-dir }}
+        CLUSTER_DIFF_FAIL_ON_NO_FIT: ${{ inputs.fail-on-no-fit }}
+        CLUSTER_DIFF_DEBUG_KEYS: ${{ inputs.debug-keys }}
+      run: |
+        bash "${{ github.action_path }}/../scripts/run_cluster_diff.sh"
