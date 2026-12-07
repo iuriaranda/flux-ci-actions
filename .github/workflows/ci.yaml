@@ -60,9 +60,9 @@ jobs:
       - name: Validate fixture manifests
         uses: ./validate
       - name: Smoke render fixture
+        # The fixture is copied to the workspace root, which is the git root
+        # that flate resolves GitRepository sources against.
         uses: ./smoke-render
-        with:
-          root: tests/fixtures/flux-repo
       - name: Render fixture diff
         id: diff
         uses: ./flate-diff
